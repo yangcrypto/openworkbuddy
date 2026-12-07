@@ -11,11 +11,15 @@
 
 FROM node:20-bookworm-slim
 
+# ========== 替换 Debian bookworm DEB822 APT 国内镜像源，兼容Docker20.10，不使用<<‑EOF heredoc语法 ==========
+RUN printf 'Types: deb\nURIs: http://mirrors.tuna.tsinghua.edu.cn/debian\nSuites: bookworm bookworm-updates\nComponents: main contrib non-free non-free-firmware\n\nTypes: deb\nURIs: http://mirrors.tuna.tsinghua.edu.cn/debian-security\nSuites: bookworm-security\nComponents: main contrib non-free non-free-firmware\n' > /etc/apt/sources.list.d/debian.sources
+
 # agent 常用的外部程序：python 跑技能脚本、git/curl 取东西、
 # fonts-noto-cjk 是为了生成的 Word/PPT 里中文不变方块。
 # bubblewrap 是 Linux 上的系统沙箱（src/platform/sandbox.js）：多人共用时成员的命令没有它就不跑，这个不能删。
+# pandoc：ppt‑master 处理老旧文档格式（.doc/.odt 等）可选依赖，不需要可删掉pandoc
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      python3 python3-pip ca-certificates git curl fonts-noto-cjk bubblewrap \
+      python3 python3-pip ca-certificates git curl fonts-noto-cjk bubblewrap pandoc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -25,6 +29,8 @@ WORKDIR /app
 COPY package*.json ./
 # electron 是桌面壳，服务端用不上，跳过它那个上百 MB 的二进制下载
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+# 设置npm淘宝镜像加速，解决内网环境npm ci卡死
+RUN npm config set registry https://registry.npmmirror.com
 # 用 ci 不用 install：install 会按 package.json 的 semver range 重新解析，同一个 commit
 # 隔一个月 build 出来的镜像依赖版本就能不一样，线上出问题时「服务器上那个镜像」和本地对不上，
 # 排查就没有基准了。ci 严格照 package-lock.json 装，跟 CI 流水线（release.yml 也是 npm ci）一致。
@@ -34,6 +40,26 @@ RUN npm ci --omit=dev
 # 这些一律挡在外面，镜像层是只读快照，进去了就删不掉了。
 COPY . .
 
+# ========== 【重要：全部操作合并在同一个RUN内，避免跨层缓存丢失临时文件】 ==========
+# git clone、复制技能目录、复制requirements.txt、清理临时目录全部在一个shell会话完成
+# RUN git clone --depth 1 https://github.com/hugohe3/ppt-master.git /tmp/ppt-master && \
+#     mkdir -p /app/skills && \
+#     # 拷贝技能源码
+#     cp -r /tmp/ppt-master/skills/ppt-master /app/skills/ppt-master && \
+#     # 拷贝仓库根目录的requirements.txt到技能目录
+#     cp /tmp/ppt-master/requirements.txt /app/skills/ppt-master/requirements.txt && \
+#     # 立即删除临时目录，本RUN内部执行，不会影响其他层
+#     rm -rf /tmp/ppt-master
+
+# 本地预置模式，不再git拉取
+COPY ./skills/ppt-master /app/skills/ppt-master
+
+# ========== 安装 ppt‑master Python依赖 ==========
+# --break-system-packages：规避Debian PEP668 externally‑managed‑environment保护，容器隔离环境安全可用
+RUN pip3 install --break-system-packages --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple -r /app/skills/ppt-master/requirements.txt
+
+# ========== 环境变量 ==========
+# 技能源码统一存放路径：/app/skills/
 # 所有会被写的东西都落在 /data：config.json、账号、会话、成果文件、技能、备份。
 # compose 把宿主机的 ./openworkbuddy-data 挂到这儿。
 # 这里故意不写 VOLUME：写了的话每次重建容器都会多出一个匿名卷，
@@ -41,8 +67,19 @@ COPY . .
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3800 \
-    OPENWORKBUDDY_HOME=/data
-RUN mkdir -p /data
+    OPENWORKBUDDY_HOME=/data \
+    PPT_MASTER_SKILL_ROOT=/app/skills/ppt-master \
+    PPT_MASTER_PROJECTS=/data/ppt-master/projects \
+    PPT_MASTER_EXPORTS=/data/ppt-master/exports \
+    PPT_MASTER_TEMPLATES=/data/ppt-master/templates \
+    PPT_MASTER_ENV=/data/ppt-master/.env
+
+# 预先创建ppt‑master持久目录，容器启动就存在，避免脚本运行报目录不存在
+RUN mkdir -p /data \
+    mkdir -p /data/ppt-master/projects \
+    mkdir -p /data/ppt-master/exports \
+    mkdir -p /data/ppt-master/templates/local
+
 EXPOSE 3800
 
 # 健康检查打的是不需要登录的 /api/auth/state。deploy.sh 靠它判断「真起来了」，

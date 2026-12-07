@@ -77,7 +77,7 @@ docs/Agent效率*.md
 # --- 第三方技能：不进 git，也不该由我们的镜像替上游分发 ---
 # skills/ 目录本身要进镜像（首次启动从这儿铺到数据目录），排的是里面这些别人的包。
 # hongshuskill 来源不明还会开真 Chrome 操作账号；*-pro 是私有自用的包。
-skills/ppt-master/
+# skills/ppt-master/
 skills/frontend-design/
 skills/canvas-design/
 skills/theme-factory/
