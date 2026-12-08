@@ -57,7 +57,7 @@ COPY . .
 COPY ./ppt-templates/ /app/ppt-templates/
 
 # ============================================================================
-# 技能一：ppt-master（本地预置，不再 git 拉取）
+# 技能01：ppt-master（本地预置，不再 git 拉取）
 # 注意：.dockerignore 里已放开 skills/ppt-master/（见配套说明），否则这层 COPY 直接 not found。
 # 依赖统一装进系统 site-packages（与 ppt-builder 共用一套），两条 requirements 版本下限兼容：
 # 重叠包取高下限（PyYAML>=6.0、python-pptx>=0.6.21、openpyxl>=3.1、beautifulsoup4>=4.12），
@@ -69,13 +69,27 @@ RUN pip3 install --break-system-packages --no-cache-dir \
       -r /app/skills/ppt-master/requirements.txt
 
 # ============================================================================
-# 技能二：ppt-builder（本地预置，不再 git 拉取）
+# 技能02：ppt-builder（本地预置，不再 git 拉取）
 # 依赖同上，统一装系统；run.py 直接用系统 python3 跑，SKILL.md 里的 `python run.py` 靠下方别名兜底。
 # ============================================================================
 COPY ./skills/ppt-builder /app/skills/ppt-builder
 RUN pip3 install --break-system-packages --no-cache-dir \
       -i https://pypi.tuna.tsinghua.edu.cn/simple \
       -r /app/skills/ppt-builder/requirements.txt
+
+# ============================================================================
+# 技能03：anthropics-skil 集（本地预置，不再 git 拉取）
+# ============================================================================
+COPY ./skills/algorithmic-art /app/skills/algorithmic-art
+COPY ./skills/brand-guidelines /app/skills/brand-guidelines
+COPY ./skills/canvas-design /app/skills/canvas-design
+COPY ./skills/frontend-design /app/skills/frontend-design
+COPY ./skills/internal-comms /app/skills/internal-comms
+COPY ./skills/mcp-builder /app/skills/mcp-builder
+COPY ./skills/theme-factory /app/skills/theme-factory
+COPY ./skills/webapp-testing /app/skills/webapp-testing
+COPY ./skills/web-artifacts-builder /app/skills/web-artifacts-builder
+
 
 # 给系统补一个 `python` 别名：ppt-builder 的 SKILL.md 命令写的是 `python <目录>/run.py`，
 # bookworm-slim 只有 python3，没有 python。软链指向系统 python3，统一环境下直接能用。

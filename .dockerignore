@@ -78,12 +78,12 @@ docs/Agent效率*.md
 # skills/ 目录本身要进镜像（首次启动从这儿铺到数据目录），排的是里面这些别人的包。
 # hongshuskill 来源不明还会开真 Chrome 操作账号；*-pro 是私有自用的包。
 # skills/ppt-master/
-skills/frontend-design/
-skills/canvas-design/
-skills/theme-factory/
-skills/brand-guidelines/
-skills/webapp-testing/
-skills/mcp-builder/
+# skills/frontend-design/
+# skills/canvas-design/
+# skills/theme-factory/
+# skills/brand-guidelines/
+# skills/webapp-testing/
+# skills/mcp-builder/
 skills/follow-builders/
 skills/holo-card-studio/
 skills/archify/
