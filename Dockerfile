@@ -40,46 +40,35 @@ RUN npm ci --omit=dev
 # 这些一律挡在外面，镜像层是只读快照，进去了就删不掉了。
 COPY . .
 
-# ========== 【重要：全部操作合并在同一个RUN内，避免跨层缓存丢失临时文件】 ==========
-# git clone、复制技能目录、复制requirements.txt、清理临时目录全部在一个shell会话完成
-# RUN git clone --depth 1 https://github.com/hugohe3/ppt-master.git /tmp/ppt-master && \
-#     mkdir -p /app/skills && \
-#     # 拷贝技能源码
-#     cp -r /tmp/ppt-master/skills/ppt-master /app/skills/ppt-master && \
-#     # 拷贝仓库根目录的requirements.txt到技能目录
-#     cp /tmp/ppt-master/requirements.txt /app/skills/ppt-master/requirements.txt && \
-#     # 立即删除临时目录，本RUN内部执行，不会影响其他层
-#     rm -rf /tmp/ppt-master
 
-# 本地预置模式，不再git拉取
+# 1.自定义资源模版，把本地准备好的自定义模板复制进镜像内模板目录
+COPY ./ppt-templates/ /app/ppt-templates/
+
+# 2.安装 skill => ppt-master 本地预置模式，不再git拉取 + 安装 ppt‑master Python 依赖
 COPY ./skills/ppt-master /app/skills/ppt-master
-
-# ========== 安装 ppt‑master Python依赖 ==========
-# --break-system-packages：规避Debian PEP668 externally‑managed‑environment保护，容器隔离环境安全可用
 RUN pip3 install --break-system-packages --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple -r /app/skills/ppt-master/requirements.txt
+
+# 3.安装 skill => ppt-builder 本地预置模式，不再git拉取 + 安装 ppt‑builder Python 依赖
+COPY ./skills/ppt-builder /app/skills/ppt-builder
+RUN pip3 install --break-system-packages --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple -r /app/skills/ppt-builder/requirements.txt
+
 
 # ========== 环境变量 ==========
 # 技能源码统一存放路径：/app/skills/
 # 所有会被写的东西都落在 /data：config.json、账号、会话、成果文件、技能、备份。
-# compose 把宿主机的 ./openworkbuddy-data 挂到这儿。
+# docker compose 把宿主机的 ./openworkbuddy-data 挂到这儿。
 # 这里故意不写 VOLUME：写了的话每次重建容器都会多出一个匿名卷，
-# 攒着占磁盘，还容易让人以为数据存在里面（其实挂载点被 compose 覆盖了）。
+# 攒着占磁盘，还容易让人以为数据存在里面（其实挂载点被 docker compose 覆盖了）。
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3800 \
-    OPENWORKBUDDY_HOME=/data \
-    PPT_MASTER_SKILL_ROOT=/app/skills/ppt-master \
-    PPT_MASTER_PROJECTS=/data/ppt-master/projects \
-    PPT_MASTER_EXPORTS=/data/ppt-master/exports \
-    PPT_MASTER_TEMPLATES=/data/ppt-master/templates \
-    PPT_MASTER_ENV=/data/ppt-master/.env
+    OPENWORKBUDDY_HOME=/data
 
-# 预先创建ppt‑master持久目录，容器启动就存在，避免脚本运行报目录不存在
-RUN mkdir -p /data \
-    mkdir -p /data/ppt-master/projects \
-    mkdir -p /data/ppt-master/exports \
-    mkdir -p /data/ppt-master/templates/local
+# 拷贝启动脚本并赋予执行权限
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
+# 端口号
 EXPOSE 3800
 
 # 健康检查打的是不需要登录的 /api/auth/state。deploy.sh 靠它判断「真起来了」，
@@ -87,4 +76,5 @@ EXPOSE 3800
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3800)+'/api/auth/state').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-CMD ["node", "server.js"]
+# 启动
+CMD ["/entrypoint.sh"]

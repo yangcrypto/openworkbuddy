@@ -14,7 +14,7 @@ name: openworkbuddy
 services:
   app:
     build: .
-    image: ${OPENWORKBUDDY_IMAGE:-openworkbuddy:latest}
+    image: ${OPENWORKBUDDY_IMAGE:-openworkbuddy:v0.22.0}
     container_name: openworkbuddy
     restart: unless-stopped
     environment:
